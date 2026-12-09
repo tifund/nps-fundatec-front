@@ -224,53 +224,6 @@ export function AvaliacaoPage() {
     )
   }
 
-  // ---------- Estados de tela ----------
-
-  if (carregando) {
-    return (
-      <EstadoCentral>
-        <Loader2 className="w-8 h-8 text-sky-700 animate-spin" />
-        <p className="text-sm text-slate-500">Carregando avaliação…</p>
-      </EstadoCentral>
-    )
-  }
-
-  if (erroLink || !param || !contexto || !campanha) {
-    return (
-      <EstadoCentral>
-        <p className="text-lg font-medium text-slate-700">Link inválido ou expirado</p>
-      </EstadoCentral>
-    )
-  }
-
-  if (jaRespondido) {
-    return (
-      <EstadoCentral>
-        <p className="text-lg font-medium text-slate-700">
-          Esta avaliação já foi preenchida. Obrigado!
-        </p>
-      </EstadoCentral>
-    )
-  }
-
-  if (encerrada) {
-    return (
-      <EstadoCentral>
-        <p className="text-lg font-medium text-slate-700">Esta campanha está encerrada</p>
-      </EstadoCentral>
-    )
-  }
-
-  if (enviado) {
-    return (
-      <EstadoCentral>
-        <PartyPopper className="w-10 h-10 text-sky-700" />
-        <p className="text-lg font-semibold text-slate-800">Obrigado pela sua avaliação!</p>
-        <p className="text-sm text-slate-500">Sua opinião ajuda a Fundatec a melhorar.</p>
-      </EstadoCentral>
-    )
-  }
-
   // ---------- Formulário ----------
 
   const nomeParticipante = participante?.nome || ''

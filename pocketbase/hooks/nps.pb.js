@@ -571,6 +571,19 @@ onRecordCreate((e) => {
     if (participant.getBool('respondido')) {
       throw new BadRequestError('Este convite já foi utilizado para envio de avaliação.')
     }
+    // Trava no banco: mesmo com o flag "respondido" inconsistente (corrida de
+    // duas abas, backend antigo), não aceita segunda resposta do mesmo convite.
+    const respostasDoConvite = $app.findRecordsByFilter(
+      'survey_responses',
+      'campaign_id = {:c} && participant_id = {:p}',
+      '',
+      1,
+      0,
+      { c: campaign.id, p: participant.id },
+    )
+    if (respostasDoConvite.length > 0) {
+      throw new BadRequestError('Este convite já foi utilizado para envio de avaliação.')
+    }
     // Vínculo da resposta com o participante do convite
     record.set('participant_id', participant.id)
   } else if (viaHttp) {
