@@ -1,5 +1,6 @@
 // Roteador de dashboards: sem campanha selecionada mostra a Visão Geral;
 // com :id mostra o painel da campanha (KPIs, gráficos, detratores, relatório).
+// Carrega também as perguntas adicionais da campanha — exibidas no painel.
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
@@ -7,10 +8,11 @@ import { VisaoGeral } from '@/components/dashboard/VisaoGeral'
 import { PainelCampanha } from '@/components/dashboard/PainelCampanha'
 import { getParticipants } from '@/services/participants'
 import { getSurveyResponses } from '@/services/responses'
+import { getCampaignQuestions } from '@/services/campaigns'
 import { marcarTratado } from '@/services/tratativa'
 import { periodoPadrao, carregarCampanhas, type PeriodoFiltro } from '@/services/dashboard'
 import { useToast } from '@/hooks/use-toast'
-import type { Campaign, Participant, SurveyResponse } from '@/types/nps'
+import type { Campaign, CampaignQuestion, Participant, SurveyResponse } from '@/types/nps'
 
 export function DashboardsPage() {
   const { id } = useParams<{ id?: string }>()
@@ -18,21 +20,24 @@ export function DashboardsPage() {
   const [campanha, setCampanha] = useState<Campaign | null>(null)
   const [respostas, setRespostas] = useState<SurveyResponse[]>([])
   const [participantes, setParticipantes] = useState(0)
+  const [perguntas, setPerguntas] = useState<CampaignQuestion[]>([])
   const [carregando, setCarregando] = useState(false)
   const { toast } = useToast()
 
   const carregarCampanha = useCallback(async (campaignId: string) => {
     setCarregando(true)
     try {
-      const [cs, rs, ps] = await Promise.all([
+      const [cs, rs, ps, qs] = await Promise.all([
         carregarCampanhas(),
         getSurveyResponses(campaignId),
         getParticipants(campaignId).catch(() => [] as Participant[]),
+        getCampaignQuestions(campaignId).catch(() => [] as CampaignQuestion[]),
       ])
       const c = cs.find((x) => x.id === campaignId) || null
       setCampanha(c)
       setRespostas(rs)
       setParticipantes(ps.length)
+      setPerguntas(qs)
       if (!c) {
         toast({
           title: 'Campanha não encontrada',
@@ -92,6 +97,7 @@ export function DashboardsPage() {
     return (
       <PainelCampanha
         campanha={campanha}
+        perguntas={perguntas}
         participantes={participantes}
         respostas={respostas}
         periodo={periodo}

@@ -30,6 +30,7 @@ import { FiltroPeriodoArea } from '@/components/dashboard/FiltroPeriodoArea'
 import { GraficoEvolucao } from '@/components/dashboard/GraficoEvolucao'
 import { GraficoDistribuicao } from '@/components/dashboard/GraficoDistribuicao'
 import { GestaoDetratores } from '@/components/dashboard/GestaoDetratores'
+import { PerguntasAdicionais } from '@/components/dashboard/PerguntasAdicionais'
 import { marcarTratado } from '@/services/tratativa'
 import {
   calcularNps,
@@ -41,11 +42,12 @@ import {
 } from '@/lib/nps/calculos'
 import { exportarRelatorioCsv, exportarRelatorioPdf } from '@/lib/nps/exportacao'
 import { usePermissions } from '@/hooks/use-permissions'
-import type { Campaign, SurveyResponse } from '@/types/nps'
+import type { Campaign, CampaignQuestion, SurveyResponse } from '@/types/nps'
 import type { PeriodoFiltro } from '@/services/dashboard'
 
 export function PainelCampanha({
   campanha,
+  perguntas,
   participantes,
   respostas,
   periodo,
@@ -53,6 +55,7 @@ export function PainelCampanha({
   recarregando,
 }: {
   campanha: Campaign
+  perguntas?: CampaignQuestion[] // perguntas adicionais cadastradas na campanha
   participantes: number
   respostas: SurveyResponse[] // todas da campanha (sem filtro)
   periodo: PeriodoFiltro
@@ -315,6 +318,11 @@ export function PainelCampanha({
               )}
             </CardContent>
           </Card>
+
+          {/* Perguntas adicionais da campanha (nota 0-10 e texto livre) */}
+          {perguntas && perguntas.length > 0 ? (
+            <PerguntasAdicionais perguntas={perguntas} respostas={doPeriodo} />
+          ) : null}
 
           {/* Respostas do período */}
           <Card className="border-slate-200 shadow-sm bg-white">
