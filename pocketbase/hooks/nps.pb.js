@@ -488,29 +488,30 @@ routerAdd('POST', '/backend/v1/nps/send-invite', (e) => {
 })
 
 // ============================================================
-// onRecordCreate survey_responses
-// Validação obrigatória ANTES de gravar qualquer resposta:
+// onRecordCreateRequest survey_responses — VALIDAÇÃO DE RESPOSTAS
+//
+// A validação roda no evento de REQUISIÇÃO HTTP (onRecordCreateRequest),
+// onde o corpo da requisição (com o token do convite) está SEMPRE
+// disponível via e.requestInfo(). O evento de gravação (onRecordCreate)
+// não expõe requestInfo e foi a causa do vazamento: o erro ao chamá-lo
+// classificava o salvamento como "interno" e pulava toda a validação.
+//
 //   - campanha existente, ativa e dentro da vigência;
-//   - com token: convite existente nesta campanha e que ainda
-//     NÃO tenha respondido; marca participante.respondido = true;
-//   - sem token: permitido somente se a campanha for ativa com
-//     modo_acesso = link_aberto (convites individuais rejeitam);
+//   - com token: convite existente nesta campanha e que ainda NÃO tenha
+//     resposta gravada (checagem no banco, não só no flag respondido);
+//     marca participante.respondido = true;
+//   - sem token: permitido somente com modo_acesso = link_aberto
+//     (convites individuais rejeitam com 400 e nada é gravado);
 //   - registra log do sistema (o create público em system_logs
 //     foi fechado; o log agora é escrito aqui, server-side).
-// Rejeita com 400 qualquer caso inválido.
+//
+// Salvamentos INTERNOS (seeds/migrações via app.save) não passam por
+// este evento de requisição — continuam permitidos, sem validação de token.
 // ============================================================
-onRecordCreate((e) => {
+onRecordCreateRequest((e) => {
   const record = e.record
-  // O hook também roda em salvamentos INTERNOS (seeds/migrações via app.save),
-  // onde não existe requisição HTTP — e.requestInfo() não está disponível.
-  let token = ''
-  let viaHttp = true
-  try {
-    const body = e.requestInfo().body || {}
-    token = (body.token || '').toString().trim()
-  } catch (_) {
-    viaHttp = false
-  }
+  const body = (e.requestInfo() || {}).body || {}
+  const token = (body.token || '').toString().trim()
 
   // Campanha informada deve existir
   let campaign = null
@@ -586,8 +587,8 @@ onRecordCreate((e) => {
     }
     // Vínculo da resposta com o participante do convite
     record.set('participant_id', participant.id)
-  } else if (viaHttp) {
-    // Via HTTP sem token: apenas campanha ativa de link aberto. O participant_id
+  } else {
+    // Sem token: apenas campanha ativa de link aberto. O participant_id
     // informado no corpo é descartado (um anônimo não pode marcar convite como
     // respondido nem forjar vínculo).
     record.set('participant_id', '')
@@ -596,30 +597,45 @@ onRecordCreate((e) => {
         'Esta campanha só aceita respostas através do convite individual recebido.',
       )
     }
-  } else {
-    // Salvamento interno (seed/migração): usa o vínculo já gravado no registro,
-    // validando que o participante pertence à campanha.
-    const pid = record.getString('participant_id')
-    if (pid !== '') {
-      try {
-        const p = $app.findRecordById('participants', pid)
-        if (p.getString('campaign_id') === campaign.id) participant = p
-      } catch (_) {}
-    }
   }
 
-  // Grava a resposta
   e.next()
+}, 'survey_responses')
+
+// ============================================================
+// onRecordCreate survey_responses — PÓS-GRAVAÇÃO
+// Marca o participante do convite como respondido e registra o log do
+// sistema. Roda para TODAS as gravações (HTTP e interna), mas só age
+// quando existe participante vinculado à resposta.
+// ============================================================
+onRecordCreate((e) => {
+  const record = e.record
+
+  let participant = null
+  const pid = record.getString('participant_id')
+  if (pid !== '') {
+    try {
+      participant = $app.findRecordById('participants', pid)
+    } catch (_) {
+      participant = null
+    }
+  }
 
   // No modo convite, marca o participante como respondido
   if (participant) {
     participant.set('respondido', true)
-    participant.set('respondido_em', nowStr)
+    participant.set('respondido_em', new Date().toISOString().replace('T', ' '))
     $app.save(participant)
   }
 
   // Log do sistema (server-side; o create público em system_logs foi fechado)
   try {
+    let campanhaNome = ''
+    try {
+      campanhaNome = $app
+        .findRecordById('campaigns', record.getString('campaign_id'))
+        .getString('nome')
+    } catch (_) {}
     const logsCol = $app.findCollectionByNameOrId('system_logs')
     const log = new Record(logsCol)
     log.set('acao', 'resposta_enviada')
@@ -632,7 +648,7 @@ onRecordCreate((e) => {
         ' (' +
         record.getString('classificacao') +
         ') na campanha "' +
-        campaign.getString('nome') +
+        campanhaNome +
         '".' +
         (participant ? ' Via convite individual.' : ' Via link aberto.'),
     )
@@ -641,6 +657,10 @@ onRecordCreate((e) => {
   } catch (err) {
     console.log('Falha ao registrar log de resposta: ' + (err.message || String(err)))
   }
+
+  // OBRIGATÓRIO: sem e.next() o PocketBase pula a gravação do registro
+  // enquanto a API responde sucesso — a resposta ficaria perdida.
+  e.next()
 }, 'survey_responses')
 
 // onRecordDelete areas — PROTEÇÃO DE INTEGRIDADE
